@@ -1,0 +1,64 @@
+{% for field in inputs %}
+    <div class="fade-in-up {% if field.path not in ['input.ral', 'input.monthly_payments'] %}sm:col-span-2{% endif %}">
+        <label for="{{ field.path }}" class="block text-sm font-medium text-zinc-700 mb-1">
+            {{ field.name }}
+        </label>
+        
+        {% if field.type == 'enum' %}
+            <select id="{{ field.path }}" name="{{ field.path }}"
+                    class="block w-full rounded-lg border-zinc-300 py-2.5 px-3 focus:border-zinc-500 focus:ring-zinc-500 sm:text-sm bg-zinc-50 border">
+                {% for option in field.enum_values %}
+                    <option value="{{ option }}" {% if option == field.default %}selected{% endif %}>
+                        {{ option | replace('_', ' ') | capitalize }}
+                    </option>
+                {% endfor %}
+            </select>
+
+        {% elif field.type == 'boolean' %}
+            <div class="flex items-center mt-2">
+                <input id="{{ field.path }}" name="{{ field.path }}" type="checkbox" 
+                        {% if field.default %}checked{% endif %}
+                        class="h-4 w-4 rounded border-zinc-300 text-zinc-900 focus:ring-zinc-500">
+                <span class="ml-2 text-sm text-zinc-500">{{ field.description }}</span>
+            </div>
+
+        {% elif field.type == 'number' %}
+            <div class="relative rounded-md shadow-sm">
+                {% if 'ral' in field.path.lower() %}
+                <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                    <span class="text-zinc-500 sm:text-sm">€</span>
+                </div>
+                {% endif %}
+                <input type="number" 
+                        name="{{ field.path }}" 
+                        id="{{ field.path }}" 
+                        step="any"
+                        {% if field.constraints and field.constraints.minimum is defined %}min="{{ field.constraints.minimum }}"{% endif %}
+                        {% if field.constraints and field.constraints.maximum is defined %}max="{{ field.constraints.maximum }}"{% endif %}
+                        {% if field.default %}value="{{ field.default }}"{% endif %}
+                        placeholder="{{ field.default or '' }}"
+                        class="block w-full rounded-lg border-zinc-300 {% if 'ral' in field.path.lower() %}pl-8{% else %}pl-3{% endif %} py-2.5 focus:border-zinc-500 focus:ring-zinc-500 sm:text-sm bg-zinc-50 border">
+            </div>
+
+        {% else %}
+            <input type="text" name="{{ field.path }}" id="{{ field.path }}" 
+                    placeholder="{{ field.default or '' }}"
+                    {% if field.default %}value="{{ field.default }}"{% endif %}
+                    class="block w-full rounded-lg border-zinc-300 py-2.5 px-3 focus:border-zinc-500 focus:ring-zinc-500 sm:text-sm bg-zinc-50 border">
+        {% endif %}
+    </div>
+{% else %}
+    <div class="text-zinc-400 text-sm text-center py-4 col-span-full">
+        Nessun input richiesto per questo sistema.
+    </div>
+{% endfor %}
+
+<style>
+    .fade-in-up {
+        animation: fadeInUp 0.3s ease-out forwards;
+    }
+    @keyframes fadeInUp {
+        from { opacity: 0; transform: translateY(5px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+</style>

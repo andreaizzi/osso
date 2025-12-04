@@ -1,0 +1,17 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+env/
+.venv/
+ENV/
+
+# Environment variable files
+.env
+
+# Common build/dist folders
+build/
+
+.vscode/

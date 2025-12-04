@@ -1,0 +1,139 @@
+<div
+  class="bg-white rounded-2xl shadow-lg border border-zinc-200 overflow-hidden fade-in"
+>
+  <div class="bg-zinc-900 text-white p-6 sm:p-8">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-8">
+      <div>
+        <p
+          class="text-zinc-400 text-xs font-semibold uppercase tracking-wider mb-1"
+        >
+          Netto mensile
+        </p>
+        <h3 class="text-3xl sm:text-4xl font-bold text-emerald-400">
+          {{ results.net_monthly | currency }}
+        </h3>
+        <p class="text-zinc-400 text-sm mt-1">
+          {{ input.monthly_payments }} mensilità
+        </p>
+      </div>
+      <div class="sm:text-right">
+        <p
+          class="text-zinc-400 text-xs font-semibold uppercase tracking-wider mb-1"
+        >
+          Netto annuale
+        </p>
+        <h3 class="text-2xl sm:text-3xl font-bold text-white">
+          {{ results.net_annual | currency }}
+        </h3>
+        <p class="text-zinc-400 text-sm mt-1">
+          {% if input.ral and input.ral > 0 %} Tasso effettivo: {{ ((1 -
+          (results.net_annual / input.ral)) * 100) | round(1) }}% {% else %}
+          Tasso effettivo: 0% {% endif %}
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dynamic Breakdown -->
+  <div class="p-6 sm:p-8">
+    <h4
+      class="text-sm font-semibold text-zinc-900 uppercase tracking-wide mb-4 border-b border-zinc-100 pb-2"
+    >
+      Tasse e contributi
+    </h4>
+
+    <div class="space-y-3 text-sm">
+      <div class="flex justify-between items-center py-1">
+        <span class="text-zinc-600 font-medium">Stipendio lordo (RAL)</span>
+        <span class="text-zinc-900 font-bold">
+          {{ input.ral | currency }}
+        </span>
+      </div>
+
+      {% for rule in rules %}
+        {% set res_key = rule.result_variable | remove_prefix('computed.') %}
+        {% set val = results[res_key] %}
+
+        {% if val is defined and val > 0 %}
+
+          {# gli output sono mostrati nel banner, non qui #}
+          {% if rule.category != 'output' %}
+
+            {% if rule.category == 'intermediate' %}
+              <div class="flex justify-between items-center py-2 border-t border-dashed border-zinc-50 opacity-75">
+                <span class="ml-8 text-xs italic text-zinc-400">
+                  {{ rule.name }}
+                </span>
+                <span class="text-xs tabular-nums text-zinc-400">
+                  {{ val | currency }}
+                </span>
+              </div>
+
+            {% elif rule.effect == 'subtract' %}
+              <div class="flex justify-between items-center py-1 group">
+                <div class="flex items-center">
+                  <span class="mr-2 w-6 text-center font-bold text-red-500">-</span>
+                  <span class="text-zinc-500 transition-colors group-hover:text-zinc-800">
+                    {{ rule.name }}
+                  </span>
+                </div>
+                <span class="tabular-nums text-red-600">
+                  {{ val | currency }}
+                </span>
+              </div>
+
+            {% elif rule.effect == 'add' %}
+              <div class="flex justify-between items-center py-1 group">
+                <div class="flex items-center">
+                  <span class="mr-2 w-6 text-center font-bold text-emerald-500">+</span>
+                  <span class="text-zinc-500 transition-colors group-hover:text-zinc-800">
+                    {{ rule.name }}
+                  </span>
+                </div>
+                <span class="tabular-nums text-emerald-600">
+                  {{ val | currency }}
+                </span>
+              </div>
+
+            {% endif %}
+          {% endif %}
+        {% endif %}
+      {% endfor %}
+    </div>
+
+    <div class="mt-8 pt-6 border-t border-zinc-100">
+      <div class="flex justify-between text-xs text-zinc-400 mb-2">
+        <span>Tasse e contributi</span>
+        <span>Stipendio netto</span>
+      </div>
+      <div class="h-3 w-full bg-zinc-100 rounded-full overflow-hidden flex">
+        {% if input.ral and input.ral > 0 %} {% set tax_pct = ((input.ral -
+        results.net_annual) / input.ral) * 100 %}
+        <div class="bg-red-400 h-full" style="width: {{ tax_pct }}%"></div>
+        <div
+          class="bg-emerald-400 h-full"
+          style="width: {{ 100 - tax_pct }}%"
+        ></div>
+        {% else %}
+        <div class="bg-zinc-200 h-full w-full"></div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .fade-in {
+    animation: fadeIn 0.4s ease-out forwards;
+  }
+  @keyframes fadeIn {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+</style>

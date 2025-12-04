@@ -1,0 +1,688 @@
+{
+  "metadata": {
+    "id": "2025-italy-net-salary",
+    "name": "Tassazione Stipendio - Italia 2025",
+    "description": "Regole fiscali complete per il calcolo dello stipendio netto dalla RAL in Italia per il 2025",
+    "version": "1.0.0",
+    "from": "2025-01-01",
+    "to": "2025-12-31"
+  },
+
+  "inputs": {
+    "required": [
+      {
+        "name": "RAL",
+        "path": "input.ral",
+        "type": "number",
+        "description": "Retribuzione Annua Lorda",
+        "default": 30000,
+        "constraints": {
+          "minimum": 0
+        }
+      },
+      {
+        "name": "Mensilità",
+        "path": "input.monthly_payments",
+        "type": "number",
+        "default": 12,
+        "description": "Numero di mensilità",
+        "constraints": {
+          "minimum": 12,
+          "maximum": 16
+        }
+      }
+    ],
+    "optional": [
+      {
+        "name": "Tipo di lavoratore",
+        "path": "input.worker.worker_type",
+        "type": "enum",
+        "enum_values": [
+          "standard",
+          "dipendente_in_azienda_con_più_di_15_dipendenti",
+          "dipendente_pubblico",
+          "apprendistato"
+        ],
+        "default": "standard",
+        "description": "Tipo di lavoratore"
+      },
+      {
+        "name": "Tipo di contratto",
+        "path": "input.worker.tempo_determinato",
+        "type": "boolean",
+        "default": false,
+        "description": "Il tuo contratto è a tempo determinato?"
+      },
+      {
+        "name": "Giorni di lavoro previsti",
+        "path": "input.worker.days_worked",
+        "type": "number",
+        "default": 365,
+        "description": "Numero di giorni lavorati nell'anno",
+        "constraints": {
+          "minimum": 1,
+          "maximum": 366
+        }
+      },
+      {
+        "name": "Addizionale regionale IRPEF",
+        "path": "input.addizionale_regionale",
+        "type": "number",
+        "default": 2.5,
+        "description": "Percentuale addizionale regionale IRPEF",
+        "constraints": {
+          "minimum": 0
+        }
+      },
+      {
+        "name": "Addizionale comunale IRPEF",
+        "path": "input.addizionale_comunale",
+        "type": "number",
+        "default": 0.8,
+        "description": "Percentuale addizionale comunale IRPEF",
+        "constraints": {
+          "minimum": 0
+        }
+      }
+    ]
+  },
+
+  "rules": [
+    {
+      "id": "contributi_inps",
+      "name": "Contributi INPS",
+      "description": "Contributi previdenziali detratti dallo stipendio lordo. L'aliquota varia in base al tipo di contratto.",
+      "category": "contribution",
+      "effect": "subtract",
+      "priority": 100,
+      "result_variable": "computed.contributi_inps",
+      "variants": [
+        {
+          "id": "inps_standard",
+          "name": "Aliquota standard 9,19%",
+          "description": "Aliquota INPS standard",
+          "conditions": {
+            "logic": "all",
+            "rules": [
+              {
+                "field": "input.worker.worker_type",
+                "operator": "eq",
+                "value": "standard"
+              }
+            ]
+          },
+          "calculation": {
+            "type": "formula",
+            "value": {
+              "percentage": {
+                "rate": 9.19,
+                "of": { "ref": "input.ral" }
+              }
+            }
+          }
+        },
+        {
+          "id": "inps_cig",
+          "name": "Aliquota CIG",
+          "description": "Aliquota INPS per dipendenti in aziende con più di 15 dipendenti soggette a CIG",
+          "conditions": {
+            "logic": "all",
+            "rules": [
+              {
+                "field": "input.worker.worker_type",
+                "operator": "eq",
+                "value": "dipendente_in_azienda_con_più_di_15_dipendenti"
+              }
+            ]
+          },
+          "calculation": {
+            "type": "formula",
+            "value": {
+              "percentage": {
+                "rate": 9.49,
+                "of": { "ref": "input.ral" }
+              }
+            }
+          }
+        },
+        {
+          "id": "inps_dipendenti_pubblici",
+          "name": "Aliquota dipendenti pubblici",
+          "description": "Aliquota INPS per i dipendenti del settore pubblico",
+          "conditions": {
+            "logic": "all",
+            "rules": [
+              {
+                "field": "input.worker.worker_type",
+                "operator": "eq",
+                "value": "dipendente_pubblico"
+              }
+            ]
+          },
+          "calculation": {
+            "type": "formula",
+            "value": {
+              "percentage": {
+                "rate": 8.8,
+                "of": { "ref": "input.ral" }
+              }
+            }
+          }
+        },
+        {
+          "id": "inps_apprendistato",
+          "name": "Aliquota apprendistato",
+          "description": "Aliquota INPS ridotta per contratti di apprendistato",
+          "conditions": {
+            "logic": "all",
+            "rules": [
+              {
+                "field": "input.worker.worker_type",
+                "operator": "eq",
+                "value": "apprendistato"
+              }
+            ]
+          },
+          "calculation": {
+            "type": "formula",
+            "value": {
+              "percentage": {
+                "rate": 5.84,
+                "of": { "ref": "input.ral" }
+              }
+            }
+          }
+        }
+      ]
+    },
+
+    {
+      "id": "imponibile_IRPEF",
+      "name": "Imponibile IRPEF",
+      "description": "Base imponibile per il calcolo IRPEF (RAL meno contributi INPS)",
+      "category": "intermediate",
+      "effect": "none",
+      "priority": 200,
+      "result_variable": "computed.imponibile_IRPEF",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "op": "sub",
+          "args": [
+            { "ref": "input.ral" },
+            { "ref": "computed.contributi_inps" }
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "irpef_lorda",
+      "name": "IRPEF Lorda",
+      "description": "Imposta progressiva sul reddito prima delle detrazioni. L'Italia utilizza 3 scaglioni dal 2025.",
+      "category": "tax",
+      "effect": "subtract",
+      "priority": 300,
+      "result_variable": "computed.irpef_lorda",
+      "calculation": {
+        "type": "ranged",
+        "mode": "progressive",
+        "base": { "ref": "computed.imponibile_IRPEF" },
+        "ranges": [
+          {
+            "id": "irpef_range_1",
+            "from": 0,
+            "to": 28000,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 23,
+                  "of": { "ref": "_range_amount" }
+                }
+              }
+            },
+            "description": "Primo scaglione: 23% sui redditi fino a 28.000 €"
+          },
+          {
+            "id": "irpef_range_2",
+            "from": 28000,
+            "to": 50000,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 35,
+                  "of": { "ref": "_range_amount" }
+                }
+              }
+            },
+            "description": "Secondo scaglione: 35% sui redditi da 28.001 € a 50.000 €"
+          },
+          {
+            "id": "irpef_range_3",
+            "from": 50000,
+            "to": null,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 43,
+                  "of": { "ref": "_range_amount" }
+                }
+              }
+            },
+            "description": "Terzo scaglione: 43% sui redditi oltre 50.000 €"
+          }
+        ]
+      }
+    },
+
+    {
+      "id": "employment_deduction",
+      "name": "Detrazione per redditi da lavoro dipendente",
+      "description": "Detrazione fiscale per reddito da lavoro dipendente che diminuisce all'aumentare del reddito",
+      "category": "deduction",
+      "effect": "add",
+      "priority": 400,
+      "result_variable": "computed.employment_deduction",
+      "calculation": {
+        "type": "ranged",
+        "mode": "tiered",
+        "base": { "ref": "computed.imponibile_IRPEF" },
+        "ranges": [
+          {
+            "id": "tier_1",
+            "from": 0,
+            "to": 15000,
+            "comment": "calcolo il valore pro-rata in base ai giorni lavorati, e prendo il massimo tra il valore alcolato e il minimo previsto per il tipo di contratto (determinato o indeterminato).",
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "op": "max",
+                "args": [
+                  {
+                    "op": "mul",
+                    "args": [
+                      1955,
+                      {
+                        "op": "div",
+                        "args": [
+                          {
+                            "ref": "input.worker.days_worked"
+                          },
+                          365
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "if": {
+                      "condition": {
+                        "op": "eq",
+                        "args": [
+                          { "ref": "input.worker.tempo_determinato" },
+                          true
+                        ]
+                      },
+                      "then": 1380,
+                      "else": 690
+                    }
+                  }
+                ]
+              }
+            },
+            "description": "Per redditi fino a 15.000 €: 1.955 € (minimo 690 €, o 1.380 € per contratti a tempo determinato)"
+          },
+          {
+            "id": "tier_2",
+            "from": 15001,
+            "to": 28000,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "op": "mul",
+                "args": [
+                  {
+                    "op": "div",
+                    "args": [
+                      {
+                        "ref": "input.worker.days_worked"
+                      },
+                      365
+                    ]
+                  },
+                  {
+                    "op": "add",
+                    "args": [
+                      1910,
+                      {
+                        "op": "mul",
+                        "args": [
+                          1190,
+                          {
+                            "op": "div",
+                            "args": [
+                              {
+                                "op": "sub",
+                                "args": [
+                                  28000,
+                                  { "ref": "computed.imponibile_IRPEF" }
+                                ]
+                              },
+                              13000
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "description": "Per redditi 15.001 € - 28.000 €: 1.910 € + 1.190 € × (28.000 € - reddito) / 13.000 €"
+          },
+          {
+            "id": "tier_3",
+            "from": 28001,
+            "to": 50000,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "op": "mul",
+                "args": [
+                  {
+                    "op": "div",
+                    "args": [
+                      {
+                        "ref": "input.worker.days_worked"
+                      },
+                      365
+                    ]
+                  },
+                  {
+                    "op": "mul",
+                    "args": [
+                      1910,
+                      {
+                        "op": "div",
+                        "args": [
+                          {
+                            "op": "sub",
+                            "args": [
+                              50000,
+                              { "ref": "computed.imponibile_IRPEF" }
+                            ]
+                          },
+                          22000
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "description": "Per redditi 28.001 € - 50.000 €: 1.910 € × (50.000 € - reddito) / 22.000 €"
+          },
+          {
+            "id": "tier_4",
+            "from": 50001,
+            "to": null,
+            "calculation": {
+              "type": "formula",
+              "value": 0
+            },
+            "description": "Per redditi oltre 50.000 €: nessuna detrazione"
+          }
+        ]
+      }
+    },
+
+    {
+      "id": "tax_wedge_cut_2025",
+      "name": "Taglio del cuneo fiscale 2025",
+      "description": "Ulteriore detrazione per ridurre il carico fiscale sui redditi fino a 40.000 €",
+      "category": "deduction",
+      "effect": "add",
+      "priority": 500,
+      "result_variable": "computed.tax_wedge_deduction",
+      "pro_rata": {
+        "enabled": true,
+        "days_variable": "input.worker.days_worked",
+        "total_days": 365
+      },
+      "calculation": {
+        "type": "ranged",
+        "mode": "tiered",
+        "base": { "ref": "computed.imponibile_IRPEF" },
+        "ranges": [
+          {
+            "id": "tier_1_sub_1",
+            "from": 0,
+            "to": 8500,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "op": "min",
+                "args": [
+                  1000,
+                  {
+                    "percentage": {
+                      "rate": 7.1,
+                      "of": { "ref": "computed.imponibile_IRPEF" }
+                    }
+                  }
+                ]
+              }
+            },
+            "description": "Reddito ≤ 8.500 €: 7,1% del reddito (max 1.000 €)"
+          },
+          {
+            "id": "tier_1_sub_2",
+            "from": 8501,
+            "to": 15000,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "op": "min",
+                "args": [
+                  1000,
+                  {
+                    "percentage": {
+                      "rate": 5.3,
+                      "of": { "ref": "computed.imponibile_IRPEF" }
+                    }
+                  }
+                ]
+              }
+            },
+            "description": "Reddito 8.501 € - 15.000 €: 5,3% del reddito (max 1.000 €)"
+          },
+          {
+            "id": "tier_1_sub_3",
+            "from": 15001,
+            "to": 20000,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "op": "min",
+                "args": [
+                  1000,
+                  {
+                    "percentage": {
+                      "rate": 4.8,
+                      "of": { "ref": "computed.imponibile_IRPEF" }
+                    }
+                  }
+                ]
+              }
+            },
+            "description": "Reddito 15.001 € - 20.000 €: 4,8% del reddito (max 1.000 €)"
+          },
+          {
+            "id": "tier_2",
+            "from": 20001,
+            "to": 32000,
+            "calculation": {
+              "type": "formula",
+              "value": 1000
+            },
+            "description": "Reddito 20.001 € - 32.000 €: fisso 1.000 €"
+          },
+          {
+            "id": "tier_3",
+            "from": 32001,
+            "to": 40000,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "op": "mul",
+                "args": [
+                  1000,
+                  {
+                    "op": "div",
+                    "args": [
+                      {
+                        "op": "sub",
+                        "args": [40000, { "ref": "computed.imponibile_IRPEF" }]
+                      },
+                      7999
+                    ]
+                  }
+                ]
+              }
+            },
+            "description": "Reddito 32.001 € - 40.000 €: 1.000 € × (40.000 € - reddito) / 7.999 €"
+          },
+          {
+            "id": "tier_4",
+            "from": 40001,
+            "to": null,
+            "calculation": {
+              "type": "formula",
+              "value": 0
+            },
+            "description": "Redditi oltre 40.000 €: nessuna detrazione"
+          }
+        ]
+      }
+    },
+
+    {
+      "id": "addizionale_regionale",
+      "name": "Addizionale regionale IRPEF",
+      "description": "Addizionale regionale all'imposta sul reddito",
+      "category": "surcharge",
+      "effect": "subtract",
+      "priority": 600,
+      "result_variable": "computed.addizionale_regionale",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "percentage": {
+            "rate": { "ref": "input.addizionale_regionale" },
+            "of": { "ref": "computed.imponibile_IRPEF" }
+          }
+        }
+      }
+    },
+    {
+      "id": "addizionale_comunale",
+      "name": "Addizionale comunale IRPEF",
+      "description": "Addizionale comunale all'imposta sul reddito",
+      "category": "surcharge",
+      "effect": "subtract",
+      "priority": 700,
+      "result_variable": "computed.addizionale_comunale",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "percentage": {
+            "rate": { "ref": "input.addizionale_comunale" },
+            "of": { "ref": "computed.imponibile_IRPEF" }
+          }
+        }
+      }
+    },
+
+    {
+      "id": "irpef_netta",
+      "name": "IRPEF Netta",
+      "description": "IRPEF totale dovuta dopo l'applicazione di detrazioni e addizionali.",
+      "category": "intermediate",
+      "effect": "none",
+      "priority": 800,
+      "result_variable": "computed.irpef_netta",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "op": "max",
+          "args": [
+            0,
+            {
+              "op": "sub",
+              "args": [
+                { "ref": "computed.irpef_lorda" },
+                {
+                  "op": "add",
+                  "args": [
+                    { "ref": "computed.employment_deduction" },
+                    { "ref": "computed.tax_wedge_deduction" }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "net_annual_salary",
+      "name": "Stipendio netto annuale",
+      "description": "Stipendio netto annuale finale dopo tutte le tasse e i contributi",
+      "category": "output",
+      "effect": "none",
+      "priority": 900,
+      "result_variable": "computed.net_annual",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "op": "sub",
+          "args": [
+            { "ref": "input.ral" },
+            {
+              "op": "add",
+              "args": [
+                { "ref": "computed.contributi_inps" },
+                { "ref": "computed.irpef_netta" },
+                { "ref": "computed.addizionale_regionale" },
+                { "ref": "computed.addizionale_comunale" }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "net_monthly_salary",
+      "name": "Stipendio netto mensile",
+      "description": "Stipendio netto mensile basato sul numero di mensilità",
+      "category": "output",
+      "effect": "none",
+      "priority": 1000,
+      "result_variable": "computed.net_monthly",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "op": "div",
+          "args": [
+            { "ref": "computed.net_annual" },
+            { "ref": "input.monthly_payments" }
+          ]
+        }
+      }
+    }
+  ]
+}
