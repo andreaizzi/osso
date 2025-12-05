@@ -1,9 +1,16 @@
 {% for field in inputs %}
     <div class="fade-in-up {% if field.path not in ['input.ral', 'input.monthly_payments'] %}sm:col-span-2{% endif %}">
-        <label for="{{ field.path }}" class="block text-sm font-medium text-zinc-700 mb-1">
-            {{ field.name }}
-        </label>
-        
+        <div class="relative group/tooltip w-fit mb-1">
+            <label for="{{ field.path }}" class="block text-sm font-medium text-zinc-700 cursor-help border-b border-dotted border-zinc-400">
+                {{ field.name }}
+            </label>
+
+            <div class="absolute bottom-full left-0 mb-2 w-64 p-2.5 bg-zinc-900 text-white text-xs rounded-lg shadow-xl opacity-0 invisible group-hover/tooltip:opacity-100 group-hover/tooltip:visible transition-all duration-200 z-20 pointer-events-none">
+                {{ field.description }}
+                <div class="absolute -bottom-1 left-4 w-2 h-2 bg-zinc-900 rotate-45"></div>
+            </div>
+        </div>
+
         {% if field.type == 'enum' %}
             <select id="{{ field.path }}" name="{{ field.path }}"
                     class="block w-full rounded-lg border-zinc-300 py-2.5 px-3 focus:border-zinc-500 focus:ring-zinc-500 sm:text-sm bg-zinc-50 border">

@@ -1,7 +1,7 @@
 <div
-  class="bg-white rounded-2xl shadow-lg border border-zinc-200 overflow-hidden fade-in"
+  class="bg-white rounded-2xl shadow-lg border border-zinc-200 fade-in"
 >
-  <div class="bg-zinc-900 text-white p-6 sm:p-8">
+  <div class="bg-zinc-900 text-white p-6 sm:p-8 rounded-t-2xl">
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-8">
       <div>
         <p
@@ -13,7 +13,7 @@
           {{ results.net_monthly | currency }}
         </h3>
         <p class="text-zinc-400 text-sm mt-1">
-          {{ input.monthly_payments }} mensilità
+          {{ input.monthly_payments | int }} mensilità
         </p>
       </div>
       <div class="sm:text-right">
@@ -61,9 +61,15 @@
 
             {% if rule.category == 'intermediate' %}
               <div class="flex justify-between items-center py-2 border-t border-dashed border-zinc-50 opacity-75">
-                <span class="ml-8 text-xs italic text-zinc-400">
-                  {{ rule.name }}
-                </span>
+                <div class="ml-8 relative group/tooltip inline-block">
+                    <span class="text-xs italic text-zinc-400 cursor-help border-b border-dotted border-zinc-300/50">
+                      {{ rule.name }}
+                    </span>
+                    <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 p-2 bg-zinc-900 text-white text-xs rounded shadow-lg opacity-0 invisible group-hover/tooltip:opacity-100 group-hover/tooltip:visible transition-all z-20 pointer-events-none normal-case not-italic text-center">
+                        {{ rule.description }}
+                        <div class="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-zinc-900 rotate-45"></div>
+                    </div>
+                </div>
                 <span class="text-xs tabular-nums text-zinc-400">
                   {{ val | currency }}
                 </span>
@@ -73,9 +79,15 @@
               <div class="flex justify-between items-center py-1 group">
                 <div class="flex items-center">
                   <span class="mr-2 w-6 text-center font-bold text-red-500">-</span>
-                  <span class="text-zinc-500 transition-colors group-hover:text-zinc-800">
-                    {{ rule.name }}
-                  </span>
+                  <div class="relative group/tooltip inline-block">
+                      <span class="text-zinc-500 transition-colors group-hover:text-zinc-800 cursor-help border-b border-dotted border-zinc-300">
+                        {{ rule.name }}
+                      </span>
+                      <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-2.5 bg-zinc-900 text-white text-xs rounded-lg shadow-xl opacity-0 invisible group-hover/tooltip:opacity-100 group-hover/tooltip:visible transition-all z-20 pointer-events-none font-normal text-center">
+                          {{ rule.description }}
+                          <div class="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-zinc-900 rotate-45"></div>
+                      </div>
+                  </div>
                 </div>
                 <span class="tabular-nums text-red-600">
                   {{ val | currency }}
@@ -86,9 +98,15 @@
               <div class="flex justify-between items-center py-1 group">
                 <div class="flex items-center">
                   <span class="mr-2 w-6 text-center font-bold text-emerald-500">+</span>
-                  <span class="text-zinc-500 transition-colors group-hover:text-zinc-800">
-                    {{ rule.name }}
-                  </span>
+                  <div class="relative group/tooltip inline-block">
+                      <span class="text-zinc-500 transition-colors group-hover:text-zinc-800 cursor-help border-b border-dotted border-zinc-300">
+                        {{ rule.name }}
+                      </span>
+                      <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-2.5 bg-zinc-900 text-white text-xs rounded-lg shadow-xl opacity-0 invisible group-hover/tooltip:opacity-100 group-hover/tooltip:visible transition-all z-20 pointer-events-none font-normal text-center">
+                          {{ rule.description }}
+                          <div class="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-zinc-900 rotate-45"></div>
+                      </div>
+                  </div>
                 </div>
                 <span class="tabular-nums text-emerald-600">
                   {{ val | currency }}
