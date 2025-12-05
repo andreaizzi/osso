@@ -1,0 +1,1568 @@
+{
+  "metadata": {
+    "id": "2025-us-net-salary",
+    "name": "US Net Salary Calculation - 2025",
+    "description": "Tax rules for calculating net salary from gross annual salary in the United States for 2025. Includes Federal, State (NY), and Local (NYC) taxes.",
+    "version": "1.0.0",
+    "from": "2025-01-01",
+    "to": "2025-12-31"
+  },
+
+  "inputs": {
+    "required": [
+      {
+        "name": "Gross Annual Salary",
+        "path": "input.ral",
+        "type": "number",
+        "description": "Total annual gross compensation before any deductions",
+        "default": 75000,
+        "constraints": {
+          "minimum": 0
+        }
+      },
+      {
+        "name": "Pay Periods",
+        "path": "input.monthly_payments",
+        "type": "number",
+        "default": 26,
+        "description": "Number of pay periods per year (26 for bi-weekly, 24 for semi-monthly, 12 for monthly)",
+        "constraints": {
+          "minimum": 12,
+          "maximum": 52
+        }
+      }
+    ],
+    "optional": [
+      {
+        "name": "Filing Status",
+        "path": "input.filing_status",
+        "type": "enum",
+        "enum_values": [
+          "single",
+          "married_filing_jointly",
+          "married_filing_separately",
+          "head_of_household"
+        ],
+        "default": "single",
+        "description": "Federal tax filing status"
+      },
+      {
+        "name": "State",
+        "path": "input.state",
+        "type": "enum",
+        "enum_values": [
+          "NY",
+          "CA",
+          "TX",
+          "FL",
+          "WA",
+          "other_with_tax",
+          "no_state_tax"
+        ],
+        "default": "NY",
+        "description": "State of residence for state income tax"
+      },
+      {
+        "name": "NYC Resident",
+        "path": "input.nyc_resident",
+        "type": "boolean",
+        "default": true,
+        "description": "Are you a New York City resident? (NYC has additional local income tax)"
+      },
+      {
+        "name": "401(k) Contribution Rate",
+        "path": "input.retirement.contribution_401k_rate",
+        "type": "number",
+        "default": 5,
+        "description": "Percentage of gross salary contributed to 401(k) retirement plan (pre-tax)",
+        "constraints": {
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      {
+        "name": "Annual Health Insurance Premium",
+        "path": "input.health_insurance_annual",
+        "type": "number",
+        "default": 0,
+        "description": "Employee's annual portion of health insurance premiums (pre-tax deduction)",
+        "constraints": {
+          "minimum": 0
+        }
+      },
+      {
+        "name": "Days Worked",
+        "path": "input.days_worked",
+        "type": "number",
+        "default": 365,
+        "description": "Number of days worked in the year (for pro-rata calculations)",
+        "constraints": {
+          "minimum": 1,
+          "maximum": 366
+        }
+      },
+      {
+        "name": "State Tax Rate Override",
+        "path": "input.state_tax_rate_override",
+        "type": "number",
+        "default": null,
+        "description": "Override state tax rate for states not specifically modeled (percentage)",
+        "constraints": {
+          "minimum": 0,
+          "maximum": 15
+        }
+      }
+    ]
+  },
+
+  "rules": [
+    {
+      "id": "contribution_401k",
+      "name": "401(k) Contribution",
+      "description": "Pre-tax retirement contribution. Limited to $23,500 for 2025. Reduces federal and state income tax but NOT FICA taxes.",
+      "category": "contribution",
+      "effect": "subtract",
+      "priority": 100,
+      "result_variable": "computed.contribution_401k",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "op": "min",
+          "args": [
+            23500,
+            {
+              "percentage": {
+                "rate": { "ref": "input.retirement.contribution_401k_rate" },
+                "of": { "ref": "input.ral" }
+              }
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "health_insurance_deduction",
+      "name": "Health Insurance Premium",
+      "description": "Employee's pre-tax health insurance premium deduction",
+      "category": "contribution",
+      "effect": "subtract",
+      "priority": 110,
+      "result_variable": "computed.health_insurance_deduction",
+      "calculation": {
+        "type": "formula",
+        "value": { "ref": "input.health_insurance_annual" }
+      }
+    },
+
+    {
+      "id": "total_pretax_deductions",
+      "name": "Total Pre-Tax Deductions",
+      "description": "Sum of all pre-tax deductions (401k + health insurance)",
+      "category": "intermediate",
+      "effect": "none",
+      "priority": 120,
+      "result_variable": "computed.total_pretax_deductions",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "op": "add",
+          "args": [
+            { "ref": "computed.contribution_401k" },
+            { "ref": "computed.health_insurance_deduction" }
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "agi_base",
+      "name": "Adjusted Gross Income (AGI)",
+      "description": "Gross salary minus pre-tax deductions. This is the base for federal income tax calculation before standard deduction.",
+      "category": "intermediate",
+      "effect": "none",
+      "priority": 200,
+      "result_variable": "computed.agi",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "op": "sub",
+          "args": [
+            { "ref": "input.ral" },
+            { "ref": "computed.total_pretax_deductions" }
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "standard_deduction",
+      "name": "Standard Deduction",
+      "description": "2025 Standard Deduction based on filing status. Single: $15,000, Married Filing Jointly: $30,000, Head of Household: $22,500",
+      "category": "deduction",
+      "effect": "none",
+      "priority": 250,
+      "result_variable": "computed.standard_deduction",
+      "variants": [
+        {
+          "id": "standard_deduction_single",
+          "name": "Standard Deduction - Single",
+          "conditions": {
+            "logic": "all",
+            "rules": [
+              {
+                "field": "input.filing_status",
+                "operator": "eq",
+                "value": "single"
+              }
+            ]
+          },
+          "calculation": {
+            "type": "formula",
+            "value": 15000
+          }
+        },
+        {
+          "id": "standard_deduction_married_jointly",
+          "name": "Standard Deduction - Married Filing Jointly",
+          "conditions": {
+            "logic": "all",
+            "rules": [
+              {
+                "field": "input.filing_status",
+                "operator": "eq",
+                "value": "married_filing_jointly"
+              }
+            ]
+          },
+          "calculation": {
+            "type": "formula",
+            "value": 30000
+          }
+        },
+        {
+          "id": "standard_deduction_married_separately",
+          "name": "Standard Deduction - Married Filing Separately",
+          "conditions": {
+            "logic": "all",
+            "rules": [
+              {
+                "field": "input.filing_status",
+                "operator": "eq",
+                "value": "married_filing_separately"
+              }
+            ]
+          },
+          "calculation": {
+            "type": "formula",
+            "value": 15000
+          }
+        },
+        {
+          "id": "standard_deduction_head_household",
+          "name": "Standard Deduction - Head of Household",
+          "conditions": {
+            "logic": "all",
+            "rules": [
+              {
+                "field": "input.filing_status",
+                "operator": "eq",
+                "value": "head_of_household"
+              }
+            ]
+          },
+          "calculation": {
+            "type": "formula",
+            "value": 22500
+          }
+        }
+      ]
+    },
+
+    {
+      "id": "federal_taxable_income",
+      "name": "Federal Taxable Income",
+      "description": "AGI minus standard deduction. This is the amount subject to federal income tax.",
+      "category": "intermediate",
+      "effect": "none",
+      "priority": 300,
+      "result_variable": "computed.federal_taxable_income",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "op": "max",
+          "args": [
+            0,
+            {
+              "op": "sub",
+              "args": [
+                { "ref": "computed.agi" },
+                { "ref": "computed.standard_deduction" }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "federal_income_tax",
+      "name": "Federal Income Tax",
+      "description": "Progressive federal income tax based on 2025 IRS tax brackets for Single filers.",
+      "category": "tax",
+      "effect": "subtract",
+      "priority": 400,
+      "result_variable": "computed.federal_income_tax",
+      "variants": [
+        {
+          "id": "federal_tax_single",
+          "name": "Federal Tax - Single Filer",
+          "conditions": {
+            "logic": "any",
+            "rules": [
+              {
+                "field": "input.filing_status",
+                "operator": "eq",
+                "value": "single"
+              },
+              {
+                "field": "input.filing_status",
+                "operator": "eq",
+                "value": "married_filing_separately"
+              }
+            ]
+          },
+          "calculation": {
+            "type": "ranged",
+            "mode": "progressive",
+            "base": { "ref": "computed.federal_taxable_income" },
+            "ranges": [
+              {
+                "id": "fed_bracket_1_single",
+                "from": 0,
+                "to": 11925,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 10,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "10% on income $0 - $11,925"
+              },
+              {
+                "id": "fed_bracket_2_single",
+                "from": 11925,
+                "to": 48475,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 12,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "12% on income $11,926 - $48,475"
+              },
+              {
+                "id": "fed_bracket_3_single",
+                "from": 48475,
+                "to": 103350,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 22,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "22% on income $48,476 - $103,350"
+              },
+              {
+                "id": "fed_bracket_4_single",
+                "from": 103350,
+                "to": 197300,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 24,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "24% on income $103,351 - $197,300"
+              },
+              {
+                "id": "fed_bracket_5_single",
+                "from": 197300,
+                "to": 250525,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 32,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "32% on income $197,301 - $250,525"
+              },
+              {
+                "id": "fed_bracket_6_single",
+                "from": 250525,
+                "to": 626350,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 35,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "35% on income $250,526 - $626,350"
+              },
+              {
+                "id": "fed_bracket_7_single",
+                "from": 626350,
+                "to": null,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 37,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "37% on income over $626,350"
+              }
+            ]
+          }
+        },
+        {
+          "id": "federal_tax_married_jointly",
+          "name": "Federal Tax - Married Filing Jointly",
+          "conditions": {
+            "logic": "all",
+            "rules": [
+              {
+                "field": "input.filing_status",
+                "operator": "eq",
+                "value": "married_filing_jointly"
+              }
+            ]
+          },
+          "calculation": {
+            "type": "ranged",
+            "mode": "progressive",
+            "base": { "ref": "computed.federal_taxable_income" },
+            "ranges": [
+              {
+                "id": "fed_bracket_1_mfj",
+                "from": 0,
+                "to": 23850,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 10,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "10% on income $0 - $23,850"
+              },
+              {
+                "id": "fed_bracket_2_mfj",
+                "from": 23850,
+                "to": 96950,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 12,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "12% on income $23,851 - $96,950"
+              },
+              {
+                "id": "fed_bracket_3_mfj",
+                "from": 96950,
+                "to": 206700,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 22,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "22% on income $96,951 - $206,700"
+              },
+              {
+                "id": "fed_bracket_4_mfj",
+                "from": 206700,
+                "to": 394600,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 24,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "24% on income $206,701 - $394,600"
+              },
+              {
+                "id": "fed_bracket_5_mfj",
+                "from": 394600,
+                "to": 501050,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 32,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "32% on income $394,601 - $501,050"
+              },
+              {
+                "id": "fed_bracket_6_mfj",
+                "from": 501050,
+                "to": 751600,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 35,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "35% on income $501,051 - $751,600"
+              },
+              {
+                "id": "fed_bracket_7_mfj",
+                "from": 751600,
+                "to": null,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 37,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "37% on income over $751,600"
+              }
+            ]
+          }
+        },
+        {
+          "id": "federal_tax_head_household",
+          "name": "Federal Tax - Head of Household",
+          "conditions": {
+            "logic": "all",
+            "rules": [
+              {
+                "field": "input.filing_status",
+                "operator": "eq",
+                "value": "head_of_household"
+              }
+            ]
+          },
+          "calculation": {
+            "type": "ranged",
+            "mode": "progressive",
+            "base": { "ref": "computed.federal_taxable_income" },
+            "ranges": [
+              {
+                "id": "fed_bracket_1_hoh",
+                "from": 0,
+                "to": 17000,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 10,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "10% on income $0 - $17,000"
+              },
+              {
+                "id": "fed_bracket_2_hoh",
+                "from": 17000,
+                "to": 64850,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 12,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "12% on income $17,001 - $64,850"
+              },
+              {
+                "id": "fed_bracket_3_hoh",
+                "from": 64850,
+                "to": 103350,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 22,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "22% on income $64,851 - $103,350"
+              },
+              {
+                "id": "fed_bracket_4_hoh",
+                "from": 103350,
+                "to": 197300,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 24,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "24% on income $103,351 - $197,300"
+              },
+              {
+                "id": "fed_bracket_5_hoh",
+                "from": 197300,
+                "to": 250500,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 32,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "32% on income $197,301 - $250,500"
+              },
+              {
+                "id": "fed_bracket_6_hoh",
+                "from": 250500,
+                "to": 626350,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 35,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "35% on income $250,501 - $626,350"
+              },
+              {
+                "id": "fed_bracket_7_hoh",
+                "from": 626350,
+                "to": null,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 37,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "37% on income over $626,350"
+              }
+            ]
+          }
+        }
+      ]
+    },
+
+    {
+      "id": "social_security_tax",
+      "name": "Social Security Tax (FICA)",
+      "description": "Social Security tax at 6.2% on gross wages up to the wage base limit of $176,100 for 2025. Note: 401(k) contributions do NOT reduce Social Security taxable wages.",
+      "category": "tax",
+      "effect": "subtract",
+      "priority": 500,
+      "result_variable": "computed.social_security_tax",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "percentage": {
+            "rate": 6.2,
+            "of": {
+              "op": "min",
+              "args": [
+                { "ref": "input.ral" },
+                176100
+              ]
+            }
+          }
+        }
+      }
+    },
+
+    {
+      "id": "medicare_tax",
+      "name": "Medicare Tax (FICA)",
+      "description": "Medicare tax at 1.45% on all gross wages with no income limit. Note: 401(k) contributions do NOT reduce Medicare taxable wages.",
+      "category": "tax",
+      "effect": "subtract",
+      "priority": 510,
+      "result_variable": "computed.medicare_tax",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "percentage": {
+            "rate": 1.45,
+            "of": { "ref": "input.ral" }
+          }
+        }
+      }
+    },
+
+    {
+      "id": "additional_medicare_tax",
+      "name": "Additional Medicare Tax",
+      "description": "Additional 0.9% Medicare tax on wages exceeding $200,000 (Single) or $250,000 (Married Filing Jointly)",
+      "category": "tax",
+      "effect": "subtract",
+      "priority": 520,
+      "result_variable": "computed.additional_medicare_tax",
+      "variants": [
+        {
+          "id": "additional_medicare_single",
+          "name": "Additional Medicare - Single/HoH/MFS",
+          "conditions": {
+            "logic": "all",
+            "rules": [
+              {
+                "field": "input.filing_status",
+                "operator": "in",
+                "value": ["single", "head_of_household", "married_filing_separately"]
+              },
+              {
+                "field": "input.ral",
+                "operator": "gt",
+                "value": 200000
+              }
+            ]
+          },
+          "calculation": {
+            "type": "formula",
+            "value": {
+              "percentage": {
+                "rate": 0.9,
+                "of": {
+                  "op": "sub",
+                  "args": [
+                    { "ref": "input.ral" },
+                    200000
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "additional_medicare_married",
+          "name": "Additional Medicare - Married Filing Jointly",
+          "conditions": {
+            "logic": "all",
+            "rules": [
+              {
+                "field": "input.filing_status",
+                "operator": "eq",
+                "value": "married_filing_jointly"
+              },
+              {
+                "field": "input.ral",
+                "operator": "gt",
+                "value": 250000
+              }
+            ]
+          },
+          "calculation": {
+            "type": "formula",
+            "value": {
+              "percentage": {
+                "rate": 0.9,
+                "of": {
+                  "op": "sub",
+                  "args": [
+                    { "ref": "input.ral" },
+                    250000
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ],
+      "calculation": {
+        "type": "formula",
+        "value": 0
+      }
+    },
+
+    {
+      "id": "total_fica",
+      "name": "Total FICA Taxes",
+      "description": "Combined Social Security and Medicare taxes",
+      "category": "intermediate",
+      "effect": "none",
+      "priority": 530,
+      "result_variable": "computed.total_fica",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "op": "add",
+          "args": [
+            { "ref": "computed.social_security_tax" },
+            { "ref": "computed.medicare_tax" },
+            { "ref": "computed.additional_medicare_tax" }
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "ny_state_taxable_income",
+      "name": "NY State Taxable Income",
+      "description": "New York State taxable income: AGI minus NY standard deduction ($8,000 for single)",
+      "category": "intermediate",
+      "effect": "none",
+      "priority": 600,
+      "result_variable": "computed.ny_state_taxable_income",
+      "conditions": {
+        "logic": "all",
+        "rules": [
+          {
+            "field": "input.state",
+            "operator": "eq",
+            "value": "NY"
+          }
+        ]
+      },
+      "variants": [
+        {
+          "id": "ny_taxable_single",
+          "name": "NY Taxable - Single",
+          "conditions": {
+            "logic": "any",
+            "rules": [
+              {
+                "field": "input.filing_status",
+                "operator": "eq",
+                "value": "single"
+              },
+              {
+                "field": "input.filing_status",
+                "operator": "eq",
+                "value": "married_filing_separately"
+              }
+            ]
+          },
+          "calculation": {
+            "type": "formula",
+            "value": {
+              "op": "max",
+              "args": [
+                0,
+                {
+                  "op": "sub",
+                  "args": [
+                    { "ref": "computed.agi" },
+                    8000
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "ny_taxable_married",
+          "name": "NY Taxable - Married Filing Jointly",
+          "conditions": {
+            "logic": "all",
+            "rules": [
+              {
+                "field": "input.filing_status",
+                "operator": "eq",
+                "value": "married_filing_jointly"
+              }
+            ]
+          },
+          "calculation": {
+            "type": "formula",
+            "value": {
+              "op": "max",
+              "args": [
+                0,
+                {
+                  "op": "sub",
+                  "args": [
+                    { "ref": "computed.agi" },
+                    16050
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "ny_taxable_hoh",
+          "name": "NY Taxable - Head of Household",
+          "conditions": {
+            "logic": "all",
+            "rules": [
+              {
+                "field": "input.filing_status",
+                "operator": "eq",
+                "value": "head_of_household"
+              }
+            ]
+          },
+          "calculation": {
+            "type": "formula",
+            "value": {
+              "op": "max",
+              "args": [
+                0,
+                {
+                  "op": "sub",
+                  "args": [
+                    { "ref": "computed.agi" },
+                    11200
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+
+    {
+      "id": "state_income_tax",
+      "name": "State Income Tax",
+      "description": "State income tax varies by state. NY uses progressive brackets. TX, FL, WA have no state income tax.",
+      "category": "surcharge",
+      "effect": "subtract",
+      "priority": 700,
+      "result_variable": "computed.state_income_tax",
+      "variants": [
+        {
+          "id": "state_tax_ny",
+          "name": "New York State Tax",
+          "description": "NY State progressive income tax for single filers",
+          "conditions": {
+            "logic": "all",
+            "rules": [
+              {
+                "field": "input.state",
+                "operator": "eq",
+                "value": "NY"
+              }
+            ]
+          },
+          "calculation": {
+            "type": "ranged",
+            "mode": "progressive",
+            "base": { "ref": "computed.ny_state_taxable_income" },
+            "ranges": [
+              {
+                "id": "ny_bracket_1",
+                "from": 0,
+                "to": 8500,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 4,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "4% on income $0 - $8,500"
+              },
+              {
+                "id": "ny_bracket_2",
+                "from": 8500,
+                "to": 11700,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 4.5,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "4.5% on income $8,501 - $11,700"
+              },
+              {
+                "id": "ny_bracket_3",
+                "from": 11700,
+                "to": 13900,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 5.25,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "5.25% on income $11,701 - $13,900"
+              },
+              {
+                "id": "ny_bracket_4",
+                "from": 13900,
+                "to": 80650,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 5.5,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "5.5% on income $13,901 - $80,650"
+              },
+              {
+                "id": "ny_bracket_5",
+                "from": 80650,
+                "to": 215400,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 6,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "6% on income $80,651 - $215,400"
+              },
+              {
+                "id": "ny_bracket_6",
+                "from": 215400,
+                "to": 1077550,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 6.85,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "6.85% on income $215,401 - $1,077,550"
+              },
+              {
+                "id": "ny_bracket_7",
+                "from": 1077550,
+                "to": 5000000,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 9.65,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "9.65% on income $1,077,551 - $5,000,000"
+              },
+              {
+                "id": "ny_bracket_8",
+                "from": 5000000,
+                "to": 25000000,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 10.3,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "10.3% on income $5,000,001 - $25,000,000"
+              },
+              {
+                "id": "ny_bracket_9",
+                "from": 25000000,
+                "to": null,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 10.9,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "10.9% on income over $25,000,000"
+              }
+            ]
+          }
+        },
+        {
+          "id": "state_tax_ca",
+          "name": "California State Tax (Simplified)",
+          "description": "CA State progressive income tax (simplified brackets)",
+          "conditions": {
+            "logic": "all",
+            "rules": [
+              {
+                "field": "input.state",
+                "operator": "eq",
+                "value": "CA"
+              }
+            ]
+          },
+          "calculation": {
+            "type": "ranged",
+            "mode": "progressive",
+            "base": { "ref": "computed.agi" },
+            "ranges": [
+              {
+                "id": "ca_bracket_1",
+                "from": 0,
+                "to": 10412,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 1,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "1% on income $0 - $10,412"
+              },
+              {
+                "id": "ca_bracket_2",
+                "from": 10412,
+                "to": 24684,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 2,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "2% on income $10,413 - $24,684"
+              },
+              {
+                "id": "ca_bracket_3",
+                "from": 24684,
+                "to": 38959,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 4,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "4% on income $24,685 - $38,959"
+              },
+              {
+                "id": "ca_bracket_4",
+                "from": 38959,
+                "to": 54081,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 6,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "6% on income $38,960 - $54,081"
+              },
+              {
+                "id": "ca_bracket_5",
+                "from": 54081,
+                "to": 68350,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 8,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "8% on income $54,082 - $68,350"
+              },
+              {
+                "id": "ca_bracket_6",
+                "from": 68350,
+                "to": 349137,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 9.3,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "9.3% on income $68,351 - $349,137"
+              },
+              {
+                "id": "ca_bracket_7",
+                "from": 349137,
+                "to": 418961,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 10.3,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "10.3% on income $349,138 - $418,961"
+              },
+              {
+                "id": "ca_bracket_8",
+                "from": 418961,
+                "to": 698271,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 11.3,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "11.3% on income $418,962 - $698,271"
+              },
+              {
+                "id": "ca_bracket_9",
+                "from": 698271,
+                "to": null,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 12.3,
+                      "of": { "ref": "_range_amount" }
+                    }
+                  }
+                },
+                "description": "12.3% on income over $698,271"
+              }
+            ]
+          }
+        },
+        {
+          "id": "state_tax_none",
+          "name": "No State Income Tax",
+          "description": "States with no income tax: TX, FL, WA, NV, WY, SD, AK, NH (wages), TN (wages)",
+          "conditions": {
+            "logic": "any",
+            "rules": [
+              {
+                "field": "input.state",
+                "operator": "eq",
+                "value": "TX"
+              },
+              {
+                "field": "input.state",
+                "operator": "eq",
+                "value": "FL"
+              },
+              {
+                "field": "input.state",
+                "operator": "eq",
+                "value": "WA"
+              },
+              {
+                "field": "input.state",
+                "operator": "eq",
+                "value": "no_state_tax"
+              }
+            ]
+          },
+          "calculation": {
+            "type": "formula",
+            "value": 0
+          }
+        },
+        {
+          "id": "state_tax_other",
+          "name": "Other State Tax (Flat Rate Override)",
+          "description": "Use state_tax_rate_override for other states with flat or simplified rate",
+          "conditions": {
+            "logic": "all",
+            "rules": [
+              {
+                "field": "input.state",
+                "operator": "eq",
+                "value": "other_with_tax"
+              },
+              {
+                "field": "input.state_tax_rate_override",
+                "operator": "exists"
+              }
+            ]
+          },
+          "calculation": {
+            "type": "formula",
+            "value": {
+              "percentage": {
+                "rate": { "ref": "input.state_tax_rate_override" },
+                "of": { "ref": "computed.agi" }
+              }
+            }
+          }
+        }
+      ],
+      "calculation": {
+        "type": "formula",
+        "value": 0
+      }
+    },
+
+    {
+      "id": "local_income_tax_nyc",
+      "name": "Local Income Tax (NYC)",
+      "description": "New York City local income tax. Only applies to NYC residents. Progressive rates from 3.078% to 3.876%.",
+      "category": "surcharge",
+      "effect": "subtract",
+      "priority": 800,
+      "result_variable": "computed.local_income_tax",
+      "conditions": {
+        "logic": "all",
+        "rules": [
+          {
+            "field": "input.state",
+            "operator": "eq",
+            "value": "NY"
+          },
+          {
+            "field": "input.nyc_resident",
+            "operator": "eq",
+            "value": true
+          }
+        ]
+      },
+      "calculation": {
+        "type": "ranged",
+        "mode": "progressive",
+        "base": { "ref": "computed.ny_state_taxable_income" },
+        "ranges": [
+          {
+            "id": "nyc_bracket_1",
+            "from": 0,
+            "to": 12000,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 3.078,
+                  "of": { "ref": "_range_amount" }
+                }
+              }
+            },
+            "description": "3.078% on income $0 - $12,000"
+          },
+          {
+            "id": "nyc_bracket_2",
+            "from": 12000,
+            "to": 25000,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 3.762,
+                  "of": { "ref": "_range_amount" }
+                }
+              }
+            },
+            "description": "3.762% on income $12,001 - $25,000"
+          },
+          {
+            "id": "nyc_bracket_3",
+            "from": 25000,
+            "to": 50000,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 3.819,
+                  "of": { "ref": "_range_amount" }
+                }
+              }
+            },
+            "description": "3.819% on income $25,001 - $50,000"
+          },
+          {
+            "id": "nyc_bracket_4",
+            "from": 50000,
+            "to": null,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 3.876,
+                  "of": { "ref": "_range_amount" }
+                }
+              }
+            },
+            "description": "3.876% on income over $50,000"
+          }
+        ]
+      }
+    },
+
+    {
+      "id": "total_taxes",
+      "name": "Total Taxes & Deductions",
+      "description": "Sum of all taxes and pre-tax deductions",
+      "category": "intermediate",
+      "effect": "none",
+      "priority": 850,
+      "result_variable": "computed.total_taxes",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "op": "add",
+          "args": [
+            { "ref": "computed.total_pretax_deductions" },
+            { "ref": "computed.total_fica" },
+            { "ref": "computed.federal_income_tax" },
+            { "ref": "computed.state_income_tax" },
+            { "ref": "computed.local_income_tax" }
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "net_annual_salary",
+      "name": "Net Annual Salary",
+      "description": "Final annual take-home pay after all taxes and deductions",
+      "category": "output",
+      "effect": "none",
+      "priority": 900,
+      "result_variable": "computed.net_annual",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "op": "sub",
+          "args": [
+            { "ref": "input.ral" },
+            { "ref": "computed.total_taxes" }
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "net_per_paycheck",
+      "name": "Net Per Paycheck",
+      "description": "Net salary per pay period based on number of pay periods",
+      "category": "output",
+      "effect": "none",
+      "priority": 1000,
+      "result_variable": "computed.net_monthly",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "op": "div",
+          "args": [
+            { "ref": "computed.net_annual" },
+            { "ref": "input.monthly_payments" }
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "net_monthly_salary",
+      "name": "Net Monthly Salary",
+      "description": "Estimated monthly take-home pay (annual / 12)",
+      "category": "output",
+      "effect": "none",
+      "priority": 1010,
+      "result_variable": "computed.net_monthly_annual",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "op": "div",
+          "args": [
+            { "ref": "computed.net_annual" },
+            12
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "effective_tax_rate",
+      "name": "Effective Tax Rate",
+      "description": "Total taxes as a percentage of gross salary (excluding 401k which is savings, not tax)",
+      "category": "output",
+      "effect": "none",
+      "priority": 1020,
+      "result_variable": "computed.effective_tax_rate",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "op": "mul",
+          "args": [
+            {
+              "op": "div",
+              "args": [
+                {
+                  "op": "sub",
+                  "args": [
+                    { "ref": "computed.total_taxes" },
+                    { "ref": "computed.total_pretax_deductions" }
+                  ]
+                },
+                { "ref": "input.ral" }
+              ]
+            },
+            100
+          ]
+        }
+      }
+    }
+  ]
+}

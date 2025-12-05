@@ -11,8 +11,7 @@ def get_available_rules():
     if not os.path.exists(RULES_FOLDER):
         return []
     
-    # ordino i file in ordine decrescente per avere i più recenti in alto
-    for filename in sorted(os.listdir(RULES_FOLDER), reverse=True):
+    for filename in os.listdir(RULES_FOLDER):
         if filename.endswith(".json"):
             filepath = os.path.join(RULES_FOLDER, filename)
             try:

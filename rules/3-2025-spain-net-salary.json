@@ -1,0 +1,571 @@
+{
+  "metadata": {
+    "id": "2025-spain-net-salary",
+    "name": "Cálculo de Salario Neto - España 2025",
+    "description": "Reglas fiscales completas para calcular el salario neto a partir de la RBA (Remuneración Bruta Anual) en España para 2025",
+    "version": "1.0.0",
+    "from": "2025-01-01",
+    "to": "2025-12-31"
+  },
+
+  "inputs": {
+    "required": [
+      {
+        "name": "RBA",
+        "path": "input.ral",
+        "type": "number",
+        "description": "Remuneración Bruta Anual (Salario Bruto)",
+        "default": 30000,
+        "constraints": {
+          "minimum": 0
+        }
+      },
+      {
+        "name": "Pagas",
+        "path": "input.monthly_payments",
+        "type": "number",
+        "default": 14,
+        "description": "Número de pagas anuales (12 o 14)",
+        "constraints": {
+          "minimum": 12,
+          "maximum": 14
+        }
+      }
+    ],
+    "optional": [
+      {
+        "name": "Tipo de contrato",
+        "path": "input.worker.contract_type",
+        "type": "enum",
+        "enum_values": [
+          "indefinido",
+          "temporal"
+        ],
+        "default": "indefinido",
+        "description": "Tipo de contrato laboral"
+      },
+      {
+        "name": "Edad del trabajador",
+        "path": "input.worker.age",
+        "type": "number",
+        "default": 30,
+        "description": "Edad del trabajador (afecta al mínimo personal)",
+        "constraints": {
+          "minimum": 16,
+          "maximum": 100
+        }
+      },
+      {
+        "name": "Días trabajados",
+        "path": "input.worker.days_worked",
+        "type": "number",
+        "default": 365,
+        "description": "Número de días trabajados en el año",
+        "constraints": {
+          "minimum": 1,
+          "maximum": 366
+        }
+      }
+    ]
+  },
+
+  "rules": [
+    {
+      "id": "contingencias_comunes",
+      "name": "Contingencias Comunes",
+      "description": "Cotización a la Seguridad Social por contingencias comunes (4.70%)",
+      "category": "contribution",
+      "effect": "subtract",
+      "priority": 100,
+      "result_variable": "computed.contingencias_comunes",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "percentage": {
+            "rate": 4.70,
+            "of": { "ref": "input.ral" }
+          }
+        }
+      }
+    },
+
+    {
+      "id": "desempleo",
+      "name": "Desempleo",
+      "description": "Cotización por desempleo. Varía según el tipo de contrato.",
+      "category": "contribution",
+      "effect": "subtract",
+      "priority": 110,
+      "result_variable": "computed.desempleo",
+      "variants": [
+        {
+          "id": "desempleo_indefinido",
+          "name": "Desempleo contrato indefinido (1.55%)",
+          "conditions": {
+            "logic": "all",
+            "rules": [
+              {
+                "field": "input.worker.contract_type",
+                "operator": "eq",
+                "value": "indefinido"
+              }
+            ]
+          },
+          "calculation": {
+            "type": "formula",
+            "value": {
+              "percentage": {
+                "rate": 1.55,
+                "of": { "ref": "input.ral" }
+              }
+            }
+          }
+        },
+        {
+          "id": "desempleo_temporal",
+          "name": "Desempleo contrato temporal (1.60%)",
+          "conditions": {
+            "logic": "all",
+            "rules": [
+              {
+                "field": "input.worker.contract_type",
+                "operator": "eq",
+                "value": "temporal"
+              }
+            ]
+          },
+          "calculation": {
+            "type": "formula",
+            "value": {
+              "percentage": {
+                "rate": 1.60,
+                "of": { "ref": "input.ral" }
+              }
+            }
+          }
+        }
+      ]
+    },
+
+    {
+      "id": "formacion_profesional",
+      "name": "Formación Profesional",
+      "description": "Cotización por formación profesional (0.10%)",
+      "category": "contribution",
+      "effect": "subtract",
+      "priority": 120,
+      "result_variable": "computed.formacion_profesional",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "percentage": {
+            "rate": 0.10,
+            "of": { "ref": "input.ral" }
+          }
+        }
+      }
+    },
+
+    {
+      "id": "mei",
+      "name": "MEI (Mecanismo de Equidad Intergeneracional)",
+      "description": "Cotización MEI para sostenibilidad del sistema de pensiones (0.13% del trabajador en 2025)",
+      "category": "contribution",
+      "effect": "subtract",
+      "priority": 130,
+      "result_variable": "computed.mei",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "percentage": {
+            "rate": 0.13,
+            "of": { "ref": "input.ral" }
+          }
+        }
+      }
+    },
+
+    {
+      "id": "total_seguridad_social",
+      "name": "Total Seguridad Social",
+      "description": "Suma total de las cotizaciones a la Seguridad Social del trabajador",
+      "category": "intermediate",
+      "effect": "none",
+      "priority": 200,
+      "result_variable": "computed.total_seguridad_social",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "op": "add",
+          "args": [
+            { "ref": "computed.contingencias_comunes" },
+            { "ref": "computed.desempleo" },
+            { "ref": "computed.formacion_profesional" },
+            { "ref": "computed.mei" }
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "rendimiento_neto_trabajo",
+      "name": "Rendimiento Neto del Trabajo",
+      "description": "Ingresos netos del trabajo después de deducir la Seguridad Social (RBA - SS)",
+      "category": "intermediate",
+      "effect": "none",
+      "priority": 300,
+      "result_variable": "computed.rendimiento_neto",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "op": "sub",
+          "args": [
+            { "ref": "input.ral" },
+            { "ref": "computed.total_seguridad_social" }
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "gastos_deducibles",
+      "name": "Gastos Deducibles",
+      "description": "Deducción fija de 2.000€ por gastos del trabajo",
+      "category": "intermediate",
+      "effect": "none",
+      "priority": 310,
+      "result_variable": "computed.gastos_deducibles",
+      "calculation": {
+        "type": "formula",
+        "value": 2000
+      }
+    },
+
+    {
+      "id": "reduccion_rentas_trabajo",
+      "name": "Reducción por Rentas del Trabajo",
+      "description": "Reducción adicional para rentas bajas (solo si rendimiento neto < 19.747,50€)",
+      "category": "intermediate",
+      "effect": "none",
+      "priority": 320,
+      "result_variable": "computed.reduccion_rentas",
+      "calculation": {
+        "type": "ranged",
+        "mode": "tiered",
+        "base": { "ref": "computed.rendimiento_neto" },
+        "ranges": [
+          {
+            "id": "reduccion_tier_1",
+            "from": 0,
+            "to": 14047.50,
+            "calculation": {
+              "type": "formula",
+              "value": 7302
+            },
+            "description": "Rendimiento neto ≤ 14.047,50€: reducción de 7.302€"
+          },
+          {
+            "id": "reduccion_tier_2",
+            "from": 14047.50,
+            "to": 19747.50,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "op": "sub",
+                "args": [
+                  7302,
+                  {
+                    "op": "mul",
+                    "args": [
+                      1.75,
+                      {
+                        "op": "sub",
+                        "args": [
+                          { "ref": "computed.rendimiento_neto" },
+                          14047.50
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "description": "Rendimiento 14.047,50€ - 19.747,50€: 7.302€ - 1,75 × (rendimiento - 14.047,50€)"
+          },
+          {
+            "id": "reduccion_tier_3",
+            "from": 19747.50,
+            "to": null,
+            "calculation": {
+              "type": "formula",
+              "value": 0
+            },
+            "description": "Rendimiento neto > 19.747,50€: sin reducción"
+          }
+        ]
+      }
+    },
+
+    {
+      "id": "base_liquidable",
+      "name": "Base Liquidable General",
+      "description": "Base imponible para calcular el IRPF (Rendimiento Neto - Gastos - Reducción por Rentas)",
+      "category": "intermediate",
+      "effect": "none",
+      "priority": 400,
+      "result_variable": "computed.base_liquidable",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "op": "max",
+          "args": [
+            0,
+            {
+              "op": "sub",
+              "args": [
+                { "ref": "computed.rendimiento_neto" },
+                {
+                  "op": "add",
+                  "args": [
+                    { "ref": "computed.gastos_deducibles" },
+                    { "ref": "computed.reduccion_rentas" }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "irpf_cuota_integra",
+      "name": "IRPF Cuota Íntegra",
+      "description": "Impuesto progresivo sobre la renta (Cuota Íntegra). Escala general estatal + autonómica combinada.",
+      "category": "tax",
+      "effect": "subtract",
+      "priority": 500,
+      "result_variable": "computed.irpf_cuota_integra",
+      "calculation": {
+        "type": "ranged",
+        "mode": "progressive",
+        "base": { "ref": "computed.base_liquidable" },
+        "ranges": [
+          {
+            "id": "irpf_tramo_1",
+            "from": 0,
+            "to": 12450,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 19,
+                  "of": { "ref": "_range_amount" }
+                }
+              }
+            },
+            "description": "Primer tramo: 19% sobre los primeros 12.450€"
+          },
+          {
+            "id": "irpf_tramo_2",
+            "from": 12450,
+            "to": 20200,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 24,
+                  "of": { "ref": "_range_amount" }
+                }
+              }
+            },
+            "description": "Segundo tramo: 24% sobre 12.450€ - 20.200€"
+          },
+          {
+            "id": "irpf_tramo_3",
+            "from": 20200,
+            "to": 35200,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 30,
+                  "of": { "ref": "_range_amount" }
+                }
+              }
+            },
+            "description": "Tercer tramo: 30% sobre 20.200€ - 35.200€"
+          },
+          {
+            "id": "irpf_tramo_4",
+            "from": 35200,
+            "to": 60000,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 37,
+                  "of": { "ref": "_range_amount" }
+                }
+              }
+            },
+            "description": "Cuarto tramo: 37% sobre 35.200€ - 60.000€"
+          },
+          {
+            "id": "irpf_tramo_5",
+            "from": 60000,
+            "to": null,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 45,
+                  "of": { "ref": "_range_amount" }
+                }
+              }
+            },
+            "description": "Quinto tramo: 45% sobre rentas superiores a 60.000€"
+          }
+        ]
+      }
+    },
+
+    {
+      "id": "minimo_personal",
+      "name": "Mínimo Personal",
+      "description": "Mínimo personal exento de tributación (varía según edad)",
+      "category": "intermediate",
+      "effect": "none",
+      "priority": 550,
+      "result_variable": "computed.minimo_personal",
+      "calculation": {
+        "type": "ranged",
+        "mode": "tiered",
+        "base": { "ref": "input.worker.age" },
+        "ranges": [
+          {
+            "id": "minimo_menor_65",
+            "from": 0,
+            "to": 64,
+            "calculation": {
+              "type": "formula",
+              "value": 5550
+            },
+            "description": "Menores de 65 años: 5.550€"
+          },
+          {
+            "id": "minimo_65_74",
+            "from": 65,
+            "to": 74,
+            "calculation": {
+              "type": "formula",
+              "value": 6700
+            },
+            "description": "Entre 65 y 74 años: 6.700€ (5.550€ + 1.150€)"
+          },
+          {
+            "id": "minimo_75_plus",
+            "from": 75,
+            "to": null,
+            "calculation": {
+              "type": "formula",
+              "value": 8100
+            },
+            "description": "75 años o más: 8.100€ (5.550€ + 1.150€ + 1.400€)"
+          }
+        ]
+      }
+    },
+
+    {
+      "id": "cuota_minimo_personal",
+      "name": "Cuota del Mínimo Personal",
+      "description": "Cuota correspondiente al mínimo personal (19% del mínimo personal)",
+      "category": "deduction",
+      "effect": "add",
+      "priority": 600,
+      "result_variable": "computed.cuota_minimo_personal",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "percentage": {
+            "rate": 19,
+            "of": { "ref": "computed.minimo_personal" }
+          }
+        }
+      }
+    },
+
+    {
+      "id": "irpf_final",
+      "name": "IRPF Final",
+      "description": "Impuesto IRPF final a pagar (Cuota Íntegra - Cuota Mínimo Personal)",
+      "category": "intermediate",
+      "effect": "none",
+      "priority": 700,
+      "result_variable": "computed.irpf_final",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "op": "max",
+          "args": [
+            0,
+            {
+              "op": "sub",
+              "args": [
+                { "ref": "computed.irpf_cuota_integra" },
+                { "ref": "computed.cuota_minimo_personal" }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "net_annual_salary",
+      "name": "Salario Neto Anual",
+      "description": "Salario neto anual después de todas las deducciones",
+      "category": "output",
+      "effect": "none",
+      "priority": 900,
+      "result_variable": "computed.net_annual",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "op": "sub",
+          "args": [
+            { "ref": "input.ral" },
+            {
+              "op": "add",
+              "args": [
+                { "ref": "computed.total_seguridad_social" },
+                { "ref": "computed.irpf_final" }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "net_monthly_salary",
+      "name": "Salario Neto Mensual",
+      "description": "Salario neto mensual basado en el número de pagas",
+      "category": "output",
+      "effect": "none",
+      "priority": 1000,
+      "result_variable": "computed.net_monthly",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "op": "div",
+          "args": [
+            { "ref": "computed.net_annual" },
+            { "ref": "input.monthly_payments" }
+          ]
+        }
+      }
+    }
+  ]
+}

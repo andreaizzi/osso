@@ -1,0 +1,905 @@
+{
+  "metadata": {
+    "id": "2030-italy-net-salary",
+    "name": "Tassazione Stipendio - Italia 2030",
+    "description": "Come sarà il tuo stipendio netto nel 2030 se venissero introdotte tasse su quello che fai in ufficio ogni giorno?",
+    "version": "1.0.0",
+    "from": "2030-01-01",
+    "to": "2030-12-31"
+  },
+
+  "inputs": {
+    "required": [
+      {
+        "name": "RAL",
+        "path": "input.ral",
+        "type": "number",
+        "description": "Retribuzione Annua Lorda",
+        "default": 35000,
+        "constraints": {
+          "minimum": 0
+        }
+      },
+      {
+        "name": "Mensilità",
+        "path": "input.monthly_payments",
+        "type": "number",
+        "default": 14,
+        "description": "Numero di mensilità",
+        "constraints": {
+          "minimum": 12,
+          "maximum": 16
+        }
+      }
+    ],
+    "optional": [
+      {
+        "name": "Caffè giornalieri medi",
+        "path": "input.behavior.daily_coffees",
+        "type": "number",
+        "default": 7,
+        "description": "Numero medio di caffè consumati al giorno",
+        "constraints": {
+          "minimum": 0,
+          "maximum": 20
+        }
+      },
+      {
+        "name": "Comunicazioni fuori orario settimanale",
+        "path": "input.behavior.weekly_after_hours_emails",
+        "type": "number",
+        "default": 15,
+        "description": "Numero medio di messaggi o email inviate fuori orario o giorni lavorativi a settimana",
+        "constraints": {
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      {
+        "name": "Slide PowerPoint mensili",
+        "path": "input.behavior.monthly_slides",
+        "type": "number",
+        "default": 60,
+        "description": "Numero di slide PowerPoint create al mese",
+        "constraints": {
+          "minimum": 0,
+          "maximum": 500
+        }
+      },
+      {
+        "name": "Inglesismi giornalieri",
+        "path": "input.behavior.daily_anglicisms",
+        "type": "number",
+        "default": 25,
+        "description": "Numero medio di inglesismi inutili usati al giorno",
+        "constraints": {
+          "minimum": 0,
+          "maximum": 200
+        }
+      },
+      {
+        "name": "Indice di entusiasmo",
+        "path": "input.behavior.enthusiasm_index",
+        "type": "number",
+        "default": 65,
+        "description": "Indice di positività da 0 a 100 (0 = sei molto negativo, 100 = sei insopportabilmente positivo)",
+        "constraints": {
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      {
+        "name": "Settore lavorativo",
+        "path": "input.worker.sector",
+        "type": "enum",
+        "enum_values": ["standard", "it_tech", "marketing", "hr", "management"],
+        "default": "standard",
+        "description": "Settore lavorativo (alcuni settori hanno riduzioni sulle tasse comportamentali)"
+      }
+    ]
+  },
+
+  "rules": [
+    {
+      "id": "contributi_inps",
+      "name": "Contributi INPS",
+      "description": "Contributi previdenziali standard del 9,19%",
+      "category": "contribution",
+      "effect": "subtract",
+      "priority": 100,
+      "result_variable": "computed.contributi_inps",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "percentage": {
+            "rate": 9.19,
+            "of": { "ref": "input.ral" }
+          }
+        }
+      }
+    },
+
+    {
+      "id": "imponibile_comportamentale",
+      "name": "Imponibile Comportamentale",
+      "description": "Base imponibile per le tasse comportamentali (RAL meno INPS)",
+      "category": "intermediate",
+      "effect": "none",
+      "priority": 200,
+      "result_variable": "computed.imponibile_comportamentale",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "op": "sub",
+          "args": [
+            { "ref": "input.ral" },
+            { "ref": "computed.contributi_inps" }
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "tassa_caffe",
+      "name": "Tassa sul Caffè Eccessivo (TCE)",
+      "description": "Tassa progressiva sul consumo di caffè oltre la quinta tazzina giornaliera",
+      "category": "tax",
+      "effect": "subtract",
+      "priority": 300,
+      "result_variable": "computed.tassa_caffe",
+      "calculation": {
+        "type": "ranged",
+        "mode": "tiered",
+        "base": { "ref": "input.behavior.daily_coffees" },
+        "ranges": [
+          {
+            "id": "caffe_tier_1",
+            "from": 0,
+            "to": 5,
+            "calculation": {
+              "type": "formula",
+              "value": 0
+            },
+            "description": "Fino a 5 caffè al giorno: esente"
+          },
+          {
+            "id": "caffe_tier_2",
+            "from": 5.01,
+            "to": 8,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 1.35,
+                  "of": { "ref": "computed.imponibile_comportamentale" }
+                }
+              }
+            },
+            "description": "6-8 caffè al giorno: aliquota 1,35%"
+          },
+          {
+            "id": "caffe_tier_3",
+            "from": 8.01,
+            "to": 12,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 2.68,
+                  "of": { "ref": "computed.imponibile_comportamentale" }
+                }
+              }
+            },
+            "description": "9-12 caffè al giorno: aliquota 2,68%"
+          },
+          {
+            "id": "caffe_tier_4",
+            "from": 12.01,
+            "to": null,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 3.23,
+                  "of": { "ref": "computed.imponibile_comportamentale" }
+                }
+              }
+            },
+            "description": "Oltre 12 caffè al giorno: aliquota 3,23% (dipendenza grave)"
+          }
+        ]
+      }
+    },
+
+    {
+      "id": "tassa_email",
+      "name": "Tassa sulle Email Fuori Orario (TEFO)",
+      "description": "Tassa sulle email inviate oltre l'orario lavorativo, calcolata su base settimanale",
+      "category": "tax",
+      "effect": "subtract",
+      "priority": 310,
+      "result_variable": "computed.tassa_email",
+      "calculation": {
+        "type": "ranged",
+        "mode": "tiered",
+        "base": { "ref": "input.behavior.weekly_after_hours_emails" },
+        "ranges": [
+          {
+            "id": "email_tier_1",
+            "from": 0,
+            "to": 5,
+            "calculation": {
+              "type": "formula",
+              "value": 0
+            },
+            "description": "Fino a 5 email/settimana fuori orario: esente"
+          },
+          {
+            "id": "email_tier_2",
+            "from": 5.01,
+            "to": 15,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 0.82,
+                  "of": { "ref": "computed.imponibile_comportamentale" }
+                }
+              }
+            },
+            "description": "6-15 email/settimana: aliquota 0,82%"
+          },
+          {
+            "id": "email_tier_3",
+            "from": 15.01,
+            "to": 30,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 1.45,
+                  "of": { "ref": "computed.imponibile_comportamentale" }
+                }
+              }
+            },
+            "description": "16-30 email/settimana: aliquota 1,45%"
+          },
+          {
+            "id": "email_tier_4",
+            "from": 30.01,
+            "to": null,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 2.35,
+                  "of": { "ref": "computed.imponibile_comportamentale" }
+                }
+              }
+            },
+            "description": "Oltre 30 email/settimana: aliquota 2,35% (workaholic)"
+          }
+        ]
+      }
+    },
+
+    {
+      "id": "tassa_powerpoint",
+      "name": "Tassa Anti-PowerPoint (TAP)",
+      "description": "Tassa sull'eccesso di presentazioni basata sul numero di slide create mensilmente",
+      "category": "tax",
+      "effect": "subtract",
+      "priority": 320,
+      "result_variable": "computed.tassa_powerpoint",
+      "calculation": {
+        "type": "ranged",
+        "mode": "tiered",
+        "base": { "ref": "input.behavior.monthly_slides" },
+        "ranges": [
+          {
+            "id": "ppt_tier_1",
+            "from": 0,
+            "to": 40,
+            "calculation": {
+              "type": "formula",
+              "value": 0
+            },
+            "description": "Fino a 40 slide/mese: uso moderato, esente"
+          },
+          {
+            "id": "ppt_tier_2",
+            "from": 40.01,
+            "to": 100,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 0.4,
+                  "of": { "ref": "computed.imponibile_comportamentale" }
+                }
+              }
+            },
+            "description": "41-100 slide/mese: aliquota 0,40%"
+          },
+          {
+            "id": "ppt_tier_3",
+            "from": 100.01,
+            "to": 200,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 0.75,
+                  "of": { "ref": "computed.imponibile_comportamentale" }
+                }
+              }
+            },
+            "description": "101-200 slide/mese: aliquota 0,75% (abuso evidente)"
+          },
+          {
+            "id": "ppt_tier_4",
+            "from": 200.01,
+            "to": null,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 1.1,
+                  "of": { "ref": "computed.imponibile_comportamentale" }
+                }
+              }
+            },
+            "description": "Oltre 200 slide/mese: aliquota 1,10% (dipendenza patologica)"
+          }
+        ]
+      }
+    },
+
+    {
+      "id": "tassa_inglesismi",
+      "name": "Accisa sugli Inglesismi Inutili (AII)",
+      "description": "Tassa sull'uso eccessivo di termini inglesi quando esistono equivalenti italiani",
+      "category": "tax",
+      "effect": "subtract",
+      "priority": 330,
+      "result_variable": "computed.tassa_inglesismi",
+      "variants": [
+        {
+          "id": "inglesismi_it_tech",
+          "name": "Riduzione settore IT/Tech",
+          "description": "Aliquota ridotta del 40% per il settore IT/Tech dove l'inglese è linguaggio tecnico",
+          "conditions": {
+            "logic": "all",
+            "rules": [
+              {
+                "field": "input.worker.sector",
+                "operator": "eq",
+                "value": "it_tech"
+              }
+            ]
+          },
+          "calculation": {
+            "type": "ranged",
+            "mode": "tiered",
+            "base": { "ref": "input.behavior.daily_anglicisms" },
+            "ranges": [
+              {
+                "id": "ing_it_tier_1",
+                "from": 0,
+                "to": 10,
+                "calculation": {
+                  "type": "formula",
+                  "value": 0
+                },
+                "description": "Fino a 10 inglesismi/giorno: tollerato nel tech"
+              },
+              {
+                "id": "ing_it_tier_2",
+                "from": 10.01,
+                "to": 30,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 0.06,
+                      "of": { "ref": "computed.imponibile_comportamentale" }
+                    }
+                  }
+                },
+                "description": "11-30 inglesismi/giorno: aliquota 0,06% (ridotta 40%)"
+              },
+              {
+                "id": "ing_it_tier_3",
+                "from": 30.01,
+                "to": null,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 0.12,
+                      "of": { "ref": "computed.imponibile_comportamentale" }
+                    }
+                  }
+                },
+                "description": "Oltre 30 inglesismi/giorno: aliquota 0,12%"
+              }
+            ]
+          }
+        },
+        {
+          "id": "inglesismi_marketing",
+          "name": "Maggiorazione settore Marketing",
+          "description": "Aliquota aumentata del 20% per il settore Marketing dove gli inglesismi sono particolarmente abusati",
+          "conditions": {
+            "logic": "all",
+            "rules": [
+              {
+                "field": "input.worker.sector",
+                "operator": "eq",
+                "value": "marketing"
+              }
+            ]
+          },
+          "calculation": {
+            "type": "ranged",
+            "mode": "tiered",
+            "base": { "ref": "input.behavior.daily_anglicisms" },
+            "ranges": [
+              {
+                "id": "ing_mkt_tier_1",
+                "from": 0,
+                "to": 10,
+                "calculation": {
+                  "type": "formula",
+                  "value": 0
+                },
+                "description": "Fino a 10 inglesismi/giorno: esente"
+              },
+              {
+                "id": "ing_mkt_tier_2",
+                "from": 10.01,
+                "to": 30,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 0.12,
+                      "of": { "ref": "computed.imponibile_comportamentale" }
+                    }
+                  }
+                },
+                "description": "11-30 inglesismi/giorno: aliquota 0,12% (maggiorata 20%)"
+              },
+              {
+                "id": "ing_mkt_tier_3",
+                "from": 30.01,
+                "to": null,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 0.24,
+                      "of": { "ref": "computed.imponibile_comportamentale" }
+                    }
+                  }
+                },
+                "description": "Oltre 30 inglesismi/giorno: aliquota 0,24% (abuso intollerabile)"
+              }
+            ]
+          }
+        }
+      ],
+      "calculation": {
+        "type": "ranged",
+        "mode": "tiered",
+        "base": { "ref": "input.behavior.daily_anglicisms" },
+        "ranges": [
+          {
+            "id": "ing_tier_1",
+            "from": 0,
+            "to": 10,
+            "calculation": {
+              "type": "formula",
+              "value": 0
+            },
+            "description": "Fino a 10 inglesismi/giorno: uso accettabile, esente"
+          },
+          {
+            "id": "ing_tier_2",
+            "from": 10.01,
+            "to": 30,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 0.1,
+                  "of": { "ref": "computed.imponibile_comportamentale" }
+                }
+              }
+            },
+            "description": "11-30 inglesismi/giorno: aliquota 0,10%"
+          },
+          {
+            "id": "ing_tier_3",
+            "from": 30.01,
+            "to": null,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 0.2,
+                  "of": { "ref": "computed.imponibile_comportamentale" }
+                }
+              }
+            },
+            "description": "Oltre 30 inglesismi/giorno: aliquota 0,20%"
+          }
+        ]
+      }
+    },
+
+    {
+      "id": "tassa_buongiornissimo",
+      "name": "Tassa sul Buongiornissimo (TBG)",
+      "description": "Tassa sull'entusiasmo ingiustificato e positività molesta in ufficio",
+      "category": "tax",
+      "effect": "subtract",
+      "priority": 340,
+      "result_variable": "computed.tassa_buongiornissimo",
+      "variants": [
+        {
+          "id": "entusiasmo_hr",
+          "name": "Riduzione settore HR",
+          "description": "Aliquota ridotta del 30% per HR dove l'entusiasmo è parte del lavoro",
+          "conditions": {
+            "logic": "all",
+            "rules": [
+              {
+                "field": "input.worker.sector",
+                "operator": "eq",
+                "value": "hr"
+              }
+            ]
+          },
+          "calculation": {
+            "type": "ranged",
+            "mode": "tiered",
+            "base": { "ref": "input.behavior.enthusiasm_index" },
+            "ranges": [
+              {
+                "id": "ent_hr_tier_1",
+                "from": 0,
+                "to": 40,
+                "calculation": {
+                  "type": "formula",
+                  "value": 0
+                },
+                "description": "Indice 0-40: normalità"
+              },
+              {
+                "id": "ent_hr_tier_2",
+                "from": 40.01,
+                "to": 70,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 0.21,
+                      "of": { "ref": "computed.imponibile_comportamentale" }
+                    }
+                  }
+                },
+                "description": "Indice 41-70: aliquota 0,21% (ridotta 30%)"
+              },
+              {
+                "id": "ent_hr_tier_3",
+                "from": 70.01,
+                "to": null,
+                "calculation": {
+                  "type": "formula",
+                  "value": {
+                    "percentage": {
+                      "rate": 0.7,
+                      "of": { "ref": "computed.imponibile_comportamentale" }
+                    }
+                  }
+                },
+                "description": "Indice oltre 70: aliquota 0,70%"
+              }
+            ]
+          }
+        }
+      ],
+      "calculation": {
+        "type": "ranged",
+        "mode": "tiered",
+        "base": { "ref": "input.behavior.enthusiasm_index" },
+        "ranges": [
+          {
+            "id": "ent_tier_1",
+            "from": 0,
+            "to": 40,
+            "calculation": {
+              "percentage": {
+                "rate": 0.65,
+                "of": { "ref": "computed.imponibile_comportamentale" }
+              }
+            },
+            "description": "Indice 0-40: porti negatività. Aliquota 0,65%"
+          },
+          {
+            "id": "ent_tier_2",
+            "from": 40.01,
+            "to": 60,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 0.3,
+                  "of": { "ref": "computed.imponibile_comportamentale" }
+                }
+              }
+            },
+            "description": "Indice 41-60: aliquota 0,30% (ottimista fastidioso)"
+          },
+          {
+            "id": "ent_tier_3",
+            "from": 60.01,
+            "to": 80,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 0.65,
+                  "of": { "ref": "computed.imponibile_comportamentale" }
+                }
+              }
+            },
+            "description": "Indice 61-80: aliquota 0,65% (troppo ottimista)"
+          },
+          {
+            "id": "ent_tier_4",
+            "from": 80.01,
+            "to": null,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 1.5,
+                  "of": { "ref": "computed.imponibile_comportamentale" }
+                }
+              }
+            },
+            "description": "Indice oltre 80: aliquota 1,50% (coach motivazionale non richiesto)"
+          }
+        ]
+      }
+    },
+
+    {
+      "id": "totale_tasse_comportamentali",
+      "name": "Totale Tasse Comportamentali",
+      "description": "Somma di tutte le tasse comportamentali applicate",
+      "category": "intermediate",
+      "effect": "none",
+      "priority": 400,
+      "result_variable": "computed.totale_tasse_comportamentali",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "op": "add",
+          "args": [
+            { "ref": "computed.tassa_caffe" },
+            { "ref": "computed.tassa_email" },
+            { "ref": "computed.tassa_powerpoint" },
+            { "ref": "computed.tassa_inglesismi" },
+            { "ref": "computed.tassa_buongiornissimo" }
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "imponibile_irpef",
+      "name": "Imponibile IRPEF",
+      "description": "Base per IRPEF dopo contributi e tasse comportamentali",
+      "category": "intermediate",
+      "effect": "none",
+      "priority": 500,
+      "result_variable": "computed.imponibile_irpef",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "op": "sub",
+          "args": [
+            { "ref": "computed.imponibile_comportamentale" },
+            { "ref": "computed.totale_tasse_comportamentali" }
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "irpef_lorda",
+      "name": "IRPEF Lorda",
+      "description": "Imposta progressiva sul reddito (scaglioni 2025 semplificati)",
+      "category": "tax",
+      "effect": "subtract",
+      "priority": 600,
+      "result_variable": "computed.irpef_lorda",
+      "calculation": {
+        "type": "ranged",
+        "mode": "progressive",
+        "base": { "ref": "computed.imponibile_irpef" },
+        "ranges": [
+          {
+            "id": "irpef_range_1",
+            "from": 0,
+            "to": 28000,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 23,
+                  "of": { "ref": "_range_amount" }
+                }
+              }
+            },
+            "description": "Primo scaglione: 23% fino a 28.000€"
+          },
+          {
+            "id": "irpef_range_2",
+            "from": 28000,
+            "to": 50000,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 35,
+                  "of": { "ref": "_range_amount" }
+                }
+              }
+            },
+            "description": "Secondo scaglione: 35% da 28.001€ a 50.000€"
+          },
+          {
+            "id": "irpef_range_3",
+            "from": 50000,
+            "to": null,
+            "calculation": {
+              "type": "formula",
+              "value": {
+                "percentage": {
+                  "rate": 43,
+                  "of": { "ref": "_range_amount" }
+                }
+              }
+            },
+            "description": "Terzo scaglione: 43% oltre 50.000€"
+          }
+        ]
+      }
+    },
+
+    {
+      "id": "detrazione_lavoro",
+      "name": "Detrazione lavoro dipendente",
+      "description": "Detrazione fiscale standard per lavoro dipendente (semplificata)",
+      "category": "deduction",
+      "effect": "add",
+      "priority": 700,
+      "result_variable": "computed.detrazione_lavoro",
+      "calculation": {
+        "type": "formula",
+        "value": 1000
+      }
+    },
+
+    {
+      "id": "irpef_netta",
+      "name": "IRPEF Netta",
+      "description": "IRPEF effettiva dopo detrazioni",
+      "category": "intermediate",
+      "effect": "none",
+      "priority": 800,
+      "result_variable": "computed.irpef_netta",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "op": "sub",
+          "args": [
+            { "ref": "computed.irpef_lorda" },
+            { "ref": "computed.detrazione_lavoro" }
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "addizionale_regionale",
+      "name": "Addizionale Regionale",
+      "description": "Addizionale regionale IRPEF media 1,23%",
+      "category": "surcharge",
+      "effect": "subtract",
+      "priority": 900,
+      "result_variable": "computed.addizionale_regionale",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "percentage": {
+            "rate": 1.23,
+            "of": { "ref": "computed.imponibile_irpef" }
+          }
+        }
+      }
+    },
+
+    {
+      "id": "addizionale_comunale",
+      "name": "Addizionale Comunale",
+      "description": "Addizionale comunale IRPEF media 0,8%",
+      "category": "surcharge",
+      "effect": "subtract",
+      "priority": 910,
+      "result_variable": "computed.addizionale_comunale",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "percentage": {
+            "rate": 0.8,
+            "of": { "ref": "computed.imponibile_irpef" }
+          }
+        }
+      }
+    },
+
+    {
+      "id": "net_annual",
+      "name": "Stipendio Netto Annuale",
+      "description": "Calcolo dello stipendio netto annuale",
+      "category": "output",
+      "effect": "none",
+      "priority": 1000,
+      "result_variable": "computed.net_annual",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "op": "sub",
+          "args": [
+            { "ref": "input.ral" },
+            {
+              "op": "add",
+              "args": [
+                { "ref": "computed.contributi_inps" },
+                { "ref": "computed.totale_tasse_comportamentali" },
+                { "ref": "computed.irpef_netta" },
+                { "ref": "computed.addizionale_regionale" },
+                { "ref": "computed.addizionale_comunale" }
+              ]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "net_monthly",
+      "name": "Stipendio Netto Mensile",
+      "description": "Stipendio netto mensile medio",
+      "category": "output",
+      "effect": "none",
+      "priority": 1010,
+      "result_variable": "computed.net_monthly",
+      "calculation": {
+        "type": "formula",
+        "value": {
+          "op": "div",
+          "args": [
+            { "ref": "computed.net_annual" },
+            { "ref": "input.monthly_payments" }
+          ]
+        }
+      }
+    }
+  ]
+}
